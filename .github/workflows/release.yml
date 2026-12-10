@@ -1,0 +1,30 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build APK
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: bash build.sh
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/SoundBoard.apk "SoundBoard-${GITHUB_REF_NAME}.apk"
+          gh release create "$GITHUB_REF_NAME" "SoundBoard-${GITHUB_REF_NAME}.apk" \
+            --title "$GITHUB_REF_NAME" --notes "SoundBoard $GITHUB_REF_NAME" \
+            || gh release upload "$GITHUB_REF_NAME" "SoundBoard-${GITHUB_REF_NAME}.apk" --clobber

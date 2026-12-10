@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bainamigo.soundboard"
+    android:versionCode="19"
+    android:versionName="1.5.5">
+
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
+
+    <!-- Read the audio library on the device (runtime grant). -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- Door 2 only: fetch podcast feeds and stream episodes
+         straight from the publisher. No keys, no accounts. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Playback lives in a foreground service, never in an Activity. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Hold the CPU awake while a song plays with the screen off. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Radio and podcast publishers still widely serve plain
+         http streams and feeds; without this declaration Android
+         blocks them outright and the stream dies in silence
+         (field report, 2026-11-26 14:45 — WHUR's http stream).
+         The app fetches only media and feeds the user picked. -->
+    <application
+        android:name=".App"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="true"
+        android:icon="@drawable/ic_launcher"
+        android:label="SoundBoard"
+        android:theme="@android:style/Theme.Material">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".PodcastActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".StreamActivity"
+            android:exported="false" />
+
+        <service
+            android:name=".PlayerService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Wish 107.5's own service: a transplant of Bisaya
+             Radio's PlayService, the shape in which this station
+             plays (see WishService). -->
+        <service
+            android:name=".WishService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+    </application>
+</manifest>
