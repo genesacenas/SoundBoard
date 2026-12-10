@@ -243,6 +243,10 @@ public class PlayerService extends Service {
                 // walked: the address handed to the player, with
                 // the station it stood for beside it.
                 err += " @ " + triedUrl;
+            } else if (!urlMode && index >= 0 && index < ids.length) {
+                err += probeUri(ContentUris.withAppendedId(
+                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                        ids[index]));
                 if (liveMode) err += " for " + urls[index];
             }
             if (manualStart) {
@@ -412,6 +416,24 @@ public class PlayerService extends Service {
         }
         if (next < 0) next = qlen() - 1;
         playAt(next);
+    }
+
+    /** Name the specimen: mime + bytes behind the library
+     *  entry. Ghost entry (file gone) vs format refusal
+     *  (bytes present, extractor says -38) in one line. */
+    private String probeUri(Uri uri) {
+        try {
+            String type = getContentResolver().getType(uri);
+            android.os.ParcelFileDescriptor pfd =
+                    getContentResolver()
+                            .openFileDescriptor(uri, "r");
+            long len = pfd != null ? pfd.getStatSize() : -1;
+            if (pfd != null) pfd.close();
+            return " [" + type + ", " + len + " bytes]";
+        } catch (Exception e) {
+            return " [probe: "
+                    + e.getClass().getSimpleName() + "]";
+        }
     }
 
     private String skipNote() {
