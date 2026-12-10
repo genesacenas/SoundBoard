@@ -95,6 +95,11 @@ public class PlayerService extends Service {
     // road was walked (corrected 2026-11-26 14:57).
     private String triedUrl = "";
     private String[] titles = new String[0];
+    // Witness evidence: a hand-tapped refusal stands still;
+    // auto-skips are counted, last error preserved.
+    private boolean manualStart = false;
+    private int skipCount = 0;
+    private String lastSkipError = "";
     private String[] artists = new String[0];
     private final Random rnd = new Random();
 
@@ -130,6 +135,7 @@ public class PlayerService extends Service {
                 artists = newArtists != null ? newArtists : new String[ids.length];
                 queueSize = ids.length;
                 int start = intent.getIntExtra("index", 0);
+                manualStart = true;
                 playAt(Math.max(0, Math.min(start, ids.length - 1)));
             }
         } else if (ACTION_PLAY_URLS.equals(action)) {
@@ -144,6 +150,7 @@ public class PlayerService extends Service {
                 artists = newArtists != null ? newArtists : new String[urls.length];
                 queueSize = urls.length;
                 int start = intent.getIntExtra("index", 0);
+                manualStart = true;
                 playAt(Math.max(0, Math.min(start, urls.length - 1)));
             }
         } else if (ACTION_TOGGLE.equals(action)) {
@@ -218,7 +225,9 @@ public class PlayerService extends Service {
             if (requestFocus()) {
                 p.start();
                 playing = true;
-                lastEvent = "playing " + clock() + " — " + nowTitle;
+                manualStart = false;
+                lastEvent = "playing " + clock() + " — " + nowTitle
+                        + skipNote();
             } else {
                 lastEvent = "audio focus refused " + clock();
             }
@@ -236,7 +245,16 @@ public class PlayerService extends Service {
                 err += " @ " + triedUrl;
                 if (liveMode) err += " for " + urls[index];
             }
-            if (qlen() > 1) {
+            if (manualStart) {
+                // Hand-tapped refusal: stand still, show why.
+                manualStart = false;
+                playing = false;
+                releasePlayer();
+                lastEvent = err;
+                refreshNotification();
+            } else if (qlen() > 1) {
+                skipCount++;
+                lastSkipError = err;
                 lastEvent = err;
                 refreshNotification();
                 step(1, false);
@@ -270,8 +288,11 @@ public class PlayerService extends Service {
             lastEvent = "loading " + clock() + " — " + nowTitle;
             mp.prepareAsync();
         } catch (Exception ex) {
+            manualStart = false;
+            playing = false;
+            releasePlayer();
             lastEvent = "cannot open " + clock() + ": "
-                    + ex.getClass().getSimpleName();
+                    + ex.getClass().getSimpleName() + " on " + nowTitle;
             refreshNotification();
         }
         refreshNotification();
@@ -382,8 +403,8 @@ public class PlayerService extends Service {
         }
         if (next >= qlen()) {
             if (!manual) {
-                lastEvent = "queue finished " + clock();
                 stopPlayback();
+                lastEvent = "queue finished " + clock() + skipNote();
                 stopSelf();
                 return;
             }
@@ -391,6 +412,15 @@ public class PlayerService extends Service {
         }
         if (next < 0) next = qlen() - 1;
         playAt(next);
+    }
+
+    private String skipNote() {
+        if (skipCount == 0) return "";
+        String note = " (skipped " + skipCount + " unplayable, last: "
+                + lastSkipError + ")";
+        skipCount = 0;
+        lastSkipError = "";
+        return note;
     }
 
     private void stopPlayback() {
