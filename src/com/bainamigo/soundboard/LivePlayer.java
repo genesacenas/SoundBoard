@@ -63,6 +63,7 @@ public class LivePlayer {
     }
 
     private final String url;
+    private final android.os.ParcelFileDescriptor pfd;
     private final Listener listener;
     private volatile boolean stopFlag = false;
     private volatile boolean pausedWanted = false;
@@ -74,6 +75,17 @@ public class LivePlayer {
 
     public LivePlayer(String url, Listener listener) {
         this.url = url;
+        this.pfd = null;
+        this.listener = listener;
+    }
+
+    /** File door: a local track the framework player
+     *  refused (-38). Same engine, descriptor instead of
+     *  address; EOF here is a clean end, not a cut stream. */
+    public LivePlayer(android.os.ParcelFileDescriptor pfd,
+            Listener listener) {
+        this.url = null;
+        this.pfd = pfd;
         this.listener = listener;
     }
 
@@ -172,7 +184,11 @@ public class LivePlayer {
         MediaCodec codec = null;
         String failure = null;
         try {
-            ex.setDataSource(url);
+            if (pfd != null) {
+                ex.setDataSource(pfd.getFileDescriptor());
+            } else {
+                ex.setDataSource(url);
+            }
             int audioIndex = -1;
             MediaFormat format = null;
             for (int i = 0; i < ex.getTrackCount(); i++) {
@@ -204,8 +220,9 @@ public class LivePlayer {
                     ByteBuffer in = codec.getInputBuffer(inIndex);
                     int size = ex.readSampleData(in, 0);
                     if (size < 0) {
-                        // A file ends; a live stream that ends was
-                        // cut by its server — say so, don't loop.
+                        if (pfd != null) break; // file ended clean
+                        // A live stream that ends was cut by its
+                        // server — say so, don't loop.
                         throw new IOException(
                                 "the station ended the stream");
                     }
@@ -257,6 +274,12 @@ public class LivePlayer {
             try {
                 ex.release();
             } catch (Exception ignored) {
+            }
+            if (pfd != null) {
+                try {
+                    pfd.close();
+                } catch (Exception ignored) {
+                }
             }
         }
         if (failure != null) {

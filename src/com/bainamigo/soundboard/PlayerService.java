@@ -100,6 +100,7 @@ public class PlayerService extends Service {
     private boolean manualStart = false;
     private int skipCount = 0;
     private String lastSkipError = "";
+    private boolean fallbackTried = false;
     private String[] artists = new String[0];
     private final Random rnd = new Random();
 
@@ -201,6 +202,7 @@ public class PlayerService extends Service {
     private void playAt(int index) {
         if (index < 0 || index >= qlen()) return;
         nowIndex = index;
+        fallbackTried = false;
         nowTitle = titles[index] != null ? titles[index] : "";
         nowArtist = artists[index] != null ? artists[index] : "";
         if (WishService.active) {
@@ -249,7 +251,10 @@ public class PlayerService extends Service {
                         ids[index]));
                 if (liveMode) err += " for " + urls[index];
             }
-            if (manualStart) {
+            if (!urlMode && !fallbackTried) {
+                fallbackTried = true;
+                startFileFallback(index, err);
+            } else if (manualStart) {
                 // Hand-tapped refusal: stand still, show why.
                 manualStart = false;
                 playing = false;
@@ -347,6 +352,75 @@ public class PlayerService extends Service {
             public void onStopped() {
                 // A stop the user asked for already wrote its
                 // own line on the witness; nothing to add.
+            }
+        });
+        livePlayer = lp;
+        liveRef = lp;
+        livePaused = false;
+        lp.start();
+    }
+
+    /** The framework player refused a local file (-38 on
+     *  the 80s PARTY MIX specimen: audio/mp4, 171 MB, bytes
+     *  present). Route it to the app's own engine — the same
+     *  answer live radio got. Once per track; if the engine
+     *  also refuses, its exception stands on the witness. */
+    private void startFileFallback(final int index,
+            final String frameworkErr) {
+        releasePlayer();
+        final int gen = liveGen;
+        android.os.ParcelFileDescriptor pfd;
+        try {
+            pfd = getContentResolver().openFileDescriptor(
+                    ContentUris.withAppendedId(
+                            MediaStore.Audio.Media
+                                    .EXTERNAL_CONTENT_URI,
+                            ids[index]), "r");
+        } catch (Exception e) {
+            pfd = null;
+        }
+        if (pfd == null) {
+            manualStart = false;
+            playing = false;
+            lastEvent = frameworkErr;
+            refreshNotification();
+            return;
+        }
+        if (!requestFocus()) {
+            try { pfd.close(); } catch (Exception ignored) { }
+            manualStart = false;
+            lastEvent = "audio focus refused " + clock();
+            refreshNotification();
+            return;
+        }
+        lastEvent = "framework refused, own engine " + clock()
+                + " — " + nowTitle;
+        refreshNotification();
+        LivePlayer lp = new LivePlayer(pfd,
+                new LivePlayer.Listener() {
+            @Override public void onPlaying() {
+                if (gen != liveGen) return;
+                playing = true;
+                manualStart = false;
+                lastEvent = "playing " + clock() + " — "
+                        + nowTitle + " · own engine"
+                        + skipNote();
+                refreshNotification();
+            }
+            @Override public void onError(String message) {
+                if (gen != liveGen) return;
+                playing = false;
+                manualStart = false;
+                livePlayer = null;
+                liveRef = null;
+                lastEvent = "own engine also refused "
+                        + clock() + ": " + message
+                        + " on " + nowTitle;
+                refreshNotification();
+            }
+            @Override public void onStopped() {
+                if (gen != liveGen) return;
+                step(1, false);
             }
         });
         livePlayer = lp;
